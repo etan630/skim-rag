@@ -1,0 +1,9 @@
+```gitignore
+__pycache__/
+*.pyc
+.venv/
+.env
+.ipynb_checkpoints/
+data/raw/
+results/
+.DS_Store

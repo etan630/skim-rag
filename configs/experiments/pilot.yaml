@@ -1,0 +1,11 @@
+seed: 42
+datasets:
+  - triviaqa
+  - hotpotqa
+methods:
+  - no_compression
+  - sentence_only
+  - token_only
+  - hybrid
+  - hybrid_reorder
+  - hybrid_queryaware

@@ -1,0 +1,121 @@
+from src.compressors.base import BaseCompressor
+
+
+class LLMLingua2TokenCompressor(BaseCompressor):
+    """
+    Token-level compressor using LLMLingua-2.
+
+    LLMLingua-2 is a task-agnostic token-level compressor that uses a small
+    token classification model (BERT-based) to retain the most informative
+    tokens. It is ~3-6x faster than entropy-based methods (LLMLingua-1).
+
+    Model options:
+      - "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank"  (default, ~180M)
+      - "microsoft/llmlingua-2-xlm-roberta-large-meetingbank"             (larger, higher quality)
+
+    Args:
+        model_name: HuggingFace model identifier for the LLMLingua-2 classifier.
+        keep_ratio: Fraction of tokens to keep (e.g. 0.5 = 50% compression).
+        query_aware: If True, condition compression on the question string.
+        force_tokens: Tokens that are always preserved (default: newlines & question marks).
+        device: "cpu", "cuda", or "mps". If None, auto-detected.
+    """
+
+    def __init__(
+        self,
+        model_name: str = "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
+        keep_ratio: float = 0.5,
+        query_aware: bool = False,
+        force_tokens: list[str] | None = None,
+        device: str | None = None,
+    ):
+        self.keep_ratio = keep_ratio
+        self.query_aware = query_aware
+        self.force_tokens = force_tokens if force_tokens is not None else ["\n", "?"]
+        self._model_name = model_name
+        self._device = device
+        self._compressor = None  # lazy-load so import errors surface at runtime
+
+    def _load(self):
+        if self._compressor is not None:
+            return
+        try:
+            from llmlingua import PromptCompressor
+        except ImportError as e:
+            raise ImportError(
+                "llmlingua is not installed. Run: pip install llmlingua"
+            ) from e
+
+        kwargs = {"use_llmlingua2": True}
+        if self._device is not None:
+            kwargs["device_map"] = self._device
+
+        self._compressor = PromptCompressor(self._model_name, **kwargs)
+
+    def _do_compress(self, context: str, question: str | None) -> str:
+        self._load()
+
+        compress_kwargs = dict(
+            rate=self.keep_ratio,
+            force_tokens=self.force_tokens,
+            # Split on sentence-ending tokens so LLMLingua-2 makes local decisions
+            chunk_end_tokens=[".", "\n"],
+        )
+
+        if self.query_aware and question:
+            compress_kwargs["condition_in_question"] = "after_condition"
+            result = self._compressor.compress_prompt(
+                context, question=question, **compress_kwargs
+            )
+        else:
+            result = self._compressor.compress_prompt(context, **compress_kwargs)
+
+        return result["compressed_prompt"]
+
+    def compress(self, question: str, context: str) -> dict:
+        compressed = self._do_compress(context, question if self.query_aware else None)
+        return {
+            "compressed_context": compressed,
+            "metadata": {
+                "num_sentences_original": None,
+                "num_sentences_retained": None,
+                "sentence_keep_ratio": None,
+                "reorder_sentences": False,
+                "query_aware_token_compression": self.query_aware,
+                "token_keep_ratio": self.keep_ratio,
+                "llmlingua2_model": self._model_name,
+            },
+        }
+
+
+# ---------------------------------------------------------------------------
+# Keep the old name around as a fallback alias so nothing breaks if any
+# script still references SimpleTokenFilterCompressor.
+# ---------------------------------------------------------------------------
+class SimpleTokenFilterCompressor(BaseCompressor):
+    """
+    Word-truncation fallback — used only when llmlingua is unavailable.
+    Prefer LLMLingua2TokenCompressor for real experiments.
+    """
+
+    def __init__(self, keep_ratio: float = 0.5):
+        self.keep_ratio = keep_ratio
+
+    def _truncate_words(self, text: str) -> str:
+        words = text.split()
+        k = max(1, int(len(words) * self.keep_ratio))
+        return " ".join(words[:k])
+
+    def compress(self, question: str, context: str) -> dict:
+        compressed = self._truncate_words(context)
+        return {
+            "compressed_context": compressed,
+            "metadata": {
+                "num_sentences_original": None,
+                "num_sentences_retained": None,
+                "sentence_keep_ratio": None,
+                "reorder_sentences": False,
+                "query_aware_token_compression": False,
+                "token_keep_ratio": self.keep_ratio,
+            },
+        }

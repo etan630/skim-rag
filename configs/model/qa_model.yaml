@@ -1,0 +1,3 @@
+model_name: google/flan-t5-base
+max_new_tokens: 32
+tokenizer_name: google/flan-t5-base

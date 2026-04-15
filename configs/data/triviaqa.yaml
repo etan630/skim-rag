@@ -1,0 +1,3 @@
+name: triviaqa
+split: validation
+limit: 50

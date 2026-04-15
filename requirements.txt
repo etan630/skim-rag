@@ -1,0 +1,11 @@
+pyyaml
+pandas
+numpy
+scikit-learn
+nltk
+matplotlib
+transformers
+torch
+datasets
+sentence-transformers
+llmlingua

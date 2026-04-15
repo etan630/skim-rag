@@ -1,0 +1,5 @@
+name: hybrid_queryaware
+sentence_keep_ratio: 0.3
+token_keep_ratio: 0.5
+reorder_sentences: true
+query_aware_token_compression: true
