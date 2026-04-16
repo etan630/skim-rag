@@ -20,11 +20,16 @@ Usage:
 
 import argparse
 import itertools
+import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import yaml
+
+# Always resolve paths relative to the project root (the parent of scripts/)
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # ── Sweep grids ──────────────────────────────────────────────────────────────
 
@@ -53,7 +58,7 @@ MODEL_CONFIG = "configs/model/qa_model.yaml"
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 def run_one(method_cfg: dict, dataset: str, limit: int, output_path: Path) -> None:
-    """Write a temporary method YAML and call run_eval.py."""
+    """Write a temporary method YAML and call run_eval.py as a subprocess."""
     if output_path.exists():
         print(f"  [skip] {output_path.name} already exists")
         return
@@ -73,14 +78,18 @@ def run_one(method_cfg: dict, dataset: str, limit: int, output_path: Path) -> No
         data_path = df.name
 
     cmd = [
-        "python", "scripts/run_eval.py",
+        sys.executable,                          # use the same venv Python
+        "scripts/run_eval.py",
         "--dataset-config", data_path,
         "--method-config",  method_path,
         "--model-config",   MODEL_CONFIG,
         "--output",         str(output_path),
     ]
+    # Inject PROJECT_ROOT into PYTHONPATH so `from src.x import y` works
+    # regardless of how the subprocess resolves its sys.path.
+    env = {**os.environ, "PYTHONPATH": str(PROJECT_ROOT)}
     print(f"  running: {output_path.name}")
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd, check=True, cwd=PROJECT_ROOT, env=env)
 
     Path(method_path).unlink(missing_ok=True)
     Path(data_path).unlink(missing_ok=True)

@@ -7,6 +7,13 @@ Usage:
     python scripts/make_tables.py --source both      # everything
 """
 
+import sys
+from pathlib import Path
+
+# Ensure the project root is on sys.path so `src` is importable
+# regardless of which directory the script is invoked from.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 import argparse
 from pathlib import Path
 

@@ -36,6 +36,18 @@ class LLMLingua2TokenCompressor(BaseCompressor):
         self._device = device
         self._compressor = None  # lazy-load so import errors surface at runtime
 
+    @staticmethod
+    def _resolve_device(requested: str | None) -> str:
+        """Return the best available device, never crashing on a CUDA-less machine."""
+        if requested is not None:
+            return requested
+        import torch
+        if torch.cuda.is_available():
+            return "cuda"
+        if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+            return "mps"
+        return "cpu"
+
     def _load(self):
         if self._compressor is not None:
             return
@@ -46,11 +58,12 @@ class LLMLingua2TokenCompressor(BaseCompressor):
                 "llmlingua is not installed. Run: pip install llmlingua"
             ) from e
 
-        kwargs = {"use_llmlingua2": True}
-        if self._device is not None:
-            kwargs["device_map"] = self._device
-
-        self._compressor = PromptCompressor(self._model_name, **kwargs)
+        device = self._resolve_device(self._device)
+        self._compressor = PromptCompressor(
+            self._model_name,
+            use_llmlingua2=True,
+            device_map=device,
+        )
 
     def _do_compress(self, context: str, question: str | None) -> str:
         self._load()
