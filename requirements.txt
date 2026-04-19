@@ -9,3 +9,4 @@ torch
 datasets
 sentence-transformers
 llmlingua
+tqdm

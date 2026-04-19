@@ -8,6 +8,8 @@ plot_ratio_sweep            Line chart: F1 & compression ratio as a hyperparamet
 plot_component_ablation     Grouped bar chart: EM and F1 by component condition and dataset.
 """
 
+from __future__ import annotations
+
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import pandas as pd

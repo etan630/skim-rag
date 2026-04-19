@@ -85,9 +85,16 @@ def run_one(method_cfg: dict, dataset: str, limit: int, output_path: Path) -> No
         "--model-config",   MODEL_CONFIG,
         "--output",         str(output_path),
     ]
-    # Inject PROJECT_ROOT into PYTHONPATH so `from src.x import y` works
-    # regardless of how the subprocess resolves its sys.path.
-    env = {**os.environ, "PYTHONPATH": str(PROJECT_ROOT)}
+    # Inject PROJECT_ROOT into PYTHONPATH so `from src.x import y` works.
+    # Also pin HF_HOME inside the project so we never inherit a broken path
+    # (e.g. pointing at a scratch dir that doesn't exist on this node).
+    hf_cache = PROJECT_ROOT / "hf_cache"
+    hf_cache.mkdir(exist_ok=True)
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(PROJECT_ROOT),
+        "HF_HOME": str(hf_cache),
+    }
     print(f"  running: {output_path.name}")
     subprocess.run(cmd, check=True, cwd=PROJECT_ROOT, env=env)
 

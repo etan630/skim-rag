@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from src.compressors.base import BaseCompressor
 from src.compressors.sentence_filter import EmbeddingSentenceScorer
 from src.compressors.token_filter import LLMLingua2TokenCompressor

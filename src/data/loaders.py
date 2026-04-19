@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from datasets import load_dataset
 from src.data.schemas import QAExample
 
@@ -19,7 +21,8 @@ def _join_context_parts(parts) -> str:
 
 
 def load_triviaqa(split: str = "validation", limit: int | None = None) -> list[QAExample]:
-    ds = load_dataset("trivia_qa", "rc", split=split)
+    # streaming=True fetches rows on-the-fly — no full dataset download needed.
+    ds = load_dataset("trivia_qa", "rc", split=split, streaming=True)
     examples = []
     for i, row in enumerate(ds):
         context = _join_context_parts(row.get("search_results", {}).get("search_context", []))
@@ -48,7 +51,8 @@ def load_triviaqa(split: str = "validation", limit: int | None = None) -> list[Q
 
 
 def load_hotpotqa(split: str = "validation", limit: int | None = None) -> list[QAExample]:
-    ds = load_dataset("hotpot_qa", "distractor", split=split)
+    # streaming=True fetches rows on-the-fly — no full dataset download needed.
+    ds = load_dataset("hotpot_qa", "distractor", split=split, streaming=True)
     examples = []
     for i, row in enumerate(ds):
         context_parts = []

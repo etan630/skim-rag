@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import asdict
 
 from src.evaluation.metrics import exact_match, max_f1_over_gold_answers
@@ -43,4 +45,9 @@ class ExperimentRunner:
         }
 
     def run_dataset(self, examples, compressor, method_name: str) -> list[dict]:
-        return [self.run_example(ex, compressor, method_name) for ex in examples]
+        try:
+            from tqdm import tqdm
+            it = tqdm(examples, desc=method_name, unit="ex")
+        except ImportError:
+            it = examples
+        return [self.run_example(ex, compressor, method_name) for ex in it]

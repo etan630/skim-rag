@@ -34,7 +34,13 @@ def main():
                 "--model-config",   "configs/model/qa_model.yaml",
                 "--output",         output,
             ]
-            env = {**os.environ, "PYTHONPATH": str(PROJECT_ROOT)}
+            hf_cache = PROJECT_ROOT / "hf_cache"
+            hf_cache.mkdir(exist_ok=True)
+            env = {
+                **os.environ,
+                "PYTHONPATH": str(PROJECT_ROOT),
+                "HF_HOME": str(hf_cache),
+            }
             print(f"Running: {dataset} / {method}")
             subprocess.run(cmd, check=True, cwd=PROJECT_ROOT, env=env)
 
