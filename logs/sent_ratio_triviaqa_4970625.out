@@ -1,0 +1,21 @@
+---------------------------------------
+Begin Slurm Prolog: Apr-18-2026 18:08:59
+Job ID:    4970625
+User ID:   etan61
+Account:   coc
+Job name:  skim_sent_ratio_triviaqa
+Partition: ice-gpu
+QOS:       coe-ice
+---------------------------------------
+---------------------------------------
+Begin Slurm Epilog: Apr-18-2026 18:08:59
+Job ID:        4970625
+User ID:       etan61
+Account:       coc
+Job name:      skim_sent_ratio_triviaqa
+Resources:     cpu=4,gres/gpu:h100=1,mem=32G,node=1
+Rsrc Used:     cput=00:00:08,vmem=0,walltime=00:00:02,mem=3040K,energy_used=0
+Partition:     ice-gpu
+QOS:           coe-ice
+Nodes:         atl1-1-03-012-28-0
+---------------------------------------

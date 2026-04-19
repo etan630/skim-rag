@@ -5,5 +5,4 @@ __pycache__/
 .env
 .ipynb_checkpoints/
 data/raw/
-results/
 .DS_Store
