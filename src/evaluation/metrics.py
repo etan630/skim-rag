@@ -36,3 +36,5 @@ def max_f1_over_gold_answers(prediction: str, gold_answers: list[str]) -> float:
     if not gold_answers:
         return 0.0
     return max(token_f1_single(prediction, g) for g in gold_answers)
+
+# add latency

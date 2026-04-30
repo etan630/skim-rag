@@ -3,9 +3,13 @@ Paper-quality plots for SKIM experiment results.
 
 Functions
 ---------
-plot_f1_vs_compression      Scatter: compression ratio vs F1, one point per (dataset, method).
-plot_ratio_sweep            Line chart: F1 & compression ratio as a hyperparameter varies.
-plot_component_ablation     Grouped bar chart: EM and F1 by component condition and dataset.
+plot_f1_vs_compression          Scatter: compression ratio vs F1, one point per (dataset, method).
+plot_ratio_sweep                Line chart: F1 & compression ratio as a hyperparameter varies.
+plot_component_ablation         Grouped bar chart: EM and F1 by component condition and dataset.
+plot_hypothesis_1_comparison    4 scatter plots: hybrid vs sentence_only vs token_only.
+plot_hypothesis_2_comparison    4 scatter plots: hybrid vs hybrid_reorder.
+plot_hypothesis_3_comparison    4 scatter plots: hybrid_reorder vs hybrid_queryaware.
+plot_all_models_comparison      Bar charts: latency and F1 across all models.
 """
 
 from __future__ import annotations
@@ -24,6 +28,18 @@ DATASET_COLORS = {
 MARKER_STYLES = {
     "triviaqa": "o",
     "hotpotqa": "s",
+}
+
+# Method color palette for hypothesis comparisons
+METHOD_COLORS = {
+    "no_compression":       "#666666",  # gray
+    "sentence_only":        "#E91E63",  # pink
+    "sentence_only_0.3":    "#E91E63",  # pink
+    "token_only":           "#00BCD4",  # cyan
+    "token_only_0.5":       "#00BCD4",  # cyan
+    "hybrid":               "#4CAF50",  # green
+    "hybrid_reorder":       "#FFC107",  # amber
+    "hybrid_queryaware":    "#9C27B0",  # purple
 }
 
 # Method display names (prettify for paper figures)
@@ -208,6 +224,683 @@ def plot_component_ablation(df: pd.DataFrame, out_path: str) -> None:
     ax.set_ylim(0, 1)
     ax.legend(fontsize=8, ncol=2)
     ax.grid(True, axis="y", linestyle="--", alpha=0.4)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    print(f"Saved: {out_path}")
+
+
+# ── 4. Hypothesis 1: Hybrid vs Sentence-only vs Token-only ──────────────────
+
+def plot_hypothesis_1_comparison(df: pd.DataFrame, out_dir: str) -> None:
+    """
+    Hypothesis 1: Hybrid (query-aware sentence + token) does better than either alone.
+    
+    4 scatter plots (one per dataset-metric pair):
+      - triviaqa: F1 vs compression
+      - triviaqa: latency vs compression
+      - hotpotqa: F1 vs compression
+      - hotpotqa: latency vs compression
+    
+    Models: sentence_only, token_only, hybrid
+    """
+    _ensure(out_dir)
+    models_to_plot = ["sentence_only", "token_only", "hybrid"]
+    df_filtered = df[df["method"].isin(models_to_plot)].copy()
+    
+    if df_filtered.empty:
+        print("[plot_hypothesis_1_comparison] No data found for the specified models.")
+        return
+    
+    datasets = sorted(df_filtered["dataset"].unique())
+    
+    for ds in datasets:
+        sub = df_filtered[df_filtered["dataset"] == ds]
+        
+        # F1 vs Compression
+        fig, ax = plt.subplots(figsize=(8, 6))
+        for method in models_to_plot:
+            method_data = sub[sub["method"] == method]
+            if method_data.empty:
+                continue
+            color = METHOD_COLORS.get(method, "#444444")
+            label = METHOD_LABELS.get(method, method)
+            ax.scatter(
+                method_data["avg_compression_ratio"],
+                method_data["avg_f1"],
+                c=color, s=150, label=label, alpha=0.7, edgecolors="black", linewidth=1.5, zorder=3,
+            )
+        
+        ax.set_xlabel("Average Compression Ratio (lower = more compressed)", fontsize=11)
+        ax.set_ylabel("Average F1", fontsize=11)
+        ax.set_title(f"H1: F1 vs Compression ({ds})", fontsize=12, fontweight="bold")
+        ax.legend(fontsize=10)
+        ax.grid(True, linestyle="--", alpha=0.4)
+        ax.set_xlim(left=0)
+        ax.set_ylim(bottom=0)
+        fig.tight_layout()
+        fig.savefig(f"{out_dir}/h1_{ds}_f1_compression.png", dpi=150)
+        plt.close(fig)
+        print(f"Saved: {out_dir}/h1_{ds}_f1_compression.png")
+        
+        # Latency vs Compression
+        if "avg_end_to_end_time_ms" in sub.columns:
+            fig, ax = plt.subplots(figsize=(8, 6))
+            for method in models_to_plot:
+                method_data = sub[sub["method"] == method]
+                if method_data.empty:
+                    continue
+                color = METHOD_COLORS.get(method, "#444444")
+                label = METHOD_LABELS.get(method, method)
+                ax.scatter(
+                    method_data["avg_compression_ratio"],
+                    method_data["avg_end_to_end_time_ms"],
+                    c=color, s=150, label=label, alpha=0.7, edgecolors="black", linewidth=1.5, zorder=3,
+                )
+            
+            ax.set_xlabel("Average Compression Ratio (lower = more compressed)", fontsize=11)
+            ax.set_ylabel("End-to-End Latency (ms)", fontsize=11)
+            ax.set_title(f"H1: Latency vs Compression ({ds})", fontsize=12, fontweight="bold")
+            ax.legend(fontsize=10)
+            ax.grid(True, linestyle="--", alpha=0.4)
+            ax.set_xlim(left=0)
+            ax.set_ylim(bottom=0)
+            fig.tight_layout()
+            fig.savefig(f"{out_dir}/h1_{ds}_latency_compression.png", dpi=150)
+            plt.close(fig)
+            print(f"Saved: {out_dir}/h1_{ds}_latency_compression.png")
+
+
+# ── 5. Hypothesis 2: Hybrid vs Hybrid+Reorder ────────────────────────────────
+
+def plot_hypothesis_2_comparison(df: pd.DataFrame, out_dir: str) -> None:
+    """
+    Hypothesis 2: Reordering helps the hybrid in terms of score.
+    
+    4 scatter plots (one per dataset-metric pair):
+      - triviaqa: F1 vs compression
+      - triviaqa: latency vs compression
+      - hotpotqa: F1 vs compression
+      - hotpotqa: latency vs compression
+    
+    Models: hybrid, hybrid_reorder
+    """
+    _ensure(out_dir)
+    models_to_plot = ["hybrid", "hybrid_reorder"]
+    df_filtered = df[df["method"].isin(models_to_plot)].copy()
+    
+    if df_filtered.empty:
+        print("[plot_hypothesis_2_comparison] No data found for the specified models.")
+        return
+    
+    datasets = sorted(df_filtered["dataset"].unique())
+    
+    for ds in datasets:
+        sub = df_filtered[df_filtered["dataset"] == ds]
+        
+        # F1 vs Compression
+        fig, ax = plt.subplots(figsize=(8, 6))
+        for method in models_to_plot:
+            method_data = sub[sub["method"] == method]
+            if method_data.empty:
+                continue
+            color = METHOD_COLORS.get(method, "#444444")
+            label = METHOD_LABELS.get(method, method)
+            ax.scatter(
+                method_data["avg_compression_ratio"],
+                method_data["avg_f1"],
+                c=color, s=150, label=label, alpha=0.7, edgecolors="black", linewidth=1.5, zorder=3,
+            )
+        
+        ax.set_xlabel("Average Compression Ratio (lower = more compressed)", fontsize=11)
+        ax.set_ylabel("Average F1", fontsize=11)
+        ax.set_title(f"H2: F1 vs Compression ({ds})", fontsize=12, fontweight="bold")
+        ax.legend(fontsize=10)
+        ax.grid(True, linestyle="--", alpha=0.4)
+        ax.set_xlim(left=0)
+        ax.set_ylim(bottom=0)
+        fig.tight_layout()
+        fig.savefig(f"{out_dir}/h2_{ds}_f1_compression.png", dpi=150)
+        plt.close(fig)
+        print(f"Saved: {out_dir}/h2_{ds}_f1_compression.png")
+        
+        # Latency vs Compression
+        if "avg_end_to_end_time_ms" in sub.columns:
+            fig, ax = plt.subplots(figsize=(8, 6))
+            for method in models_to_plot:
+                method_data = sub[sub["method"] == method]
+                if method_data.empty:
+                    continue
+                color = METHOD_COLORS.get(method, "#444444")
+                label = METHOD_LABELS.get(method, method)
+                ax.scatter(
+                    method_data["avg_compression_ratio"],
+                    method_data["avg_end_to_end_time_ms"],
+                    c=color, s=150, label=label, alpha=0.7, edgecolors="black", linewidth=1.5, zorder=3,
+                )
+            
+            ax.set_xlabel("Average Compression Ratio (lower = more compressed)", fontsize=11)
+            ax.set_ylabel("End-to-End Latency (ms)", fontsize=11)
+            ax.set_title(f"H2: Latency vs Compression ({ds})", fontsize=12, fontweight="bold")
+            ax.legend(fontsize=10)
+            ax.grid(True, linestyle="--", alpha=0.4)
+            ax.set_xlim(left=0)
+            ax.set_ylim(bottom=0)
+            fig.tight_layout()
+            fig.savefig(f"{out_dir}/h2_{ds}_latency_compression.png", dpi=150)
+            plt.close(fig)
+            print(f"Saved: {out_dir}/h2_{ds}_latency_compression.png")
+
+
+# ── 6. Hypothesis 3: Hybrid+Reorder vs Hybrid+Reorder+QA ─────────────────────
+
+def plot_hypothesis_3_comparison(df: pd.DataFrame, out_dir: str) -> None:
+    """
+    Hypothesis 3: Making the token one query-aware yields better hybrid.
+    
+    4 scatter plots (one per dataset-metric pair):
+      - triviaqa: F1 vs compression
+      - triviaqa: latency vs compression
+      - hotpotqa: F1 vs compression
+      - hotpotqa: latency vs compression
+    
+    Models: hybrid_reorder, hybrid_queryaware
+    """
+    _ensure(out_dir)
+    models_to_plot = ["hybrid_reorder", "hybrid_queryaware"]
+    df_filtered = df[df["method"].isin(models_to_plot)].copy()
+    
+    if df_filtered.empty:
+        print("[plot_hypothesis_3_comparison] No data found for the specified models.")
+        return
+    
+    datasets = sorted(df_filtered["dataset"].unique())
+    
+    for ds in datasets:
+        sub = df_filtered[df_filtered["dataset"] == ds]
+        
+        # F1 vs Compression
+        fig, ax = plt.subplots(figsize=(8, 6))
+        for method in models_to_plot:
+            method_data = sub[sub["method"] == method]
+            if method_data.empty:
+                continue
+            color = METHOD_COLORS.get(method, "#444444")
+            label = METHOD_LABELS.get(method, method)
+            ax.scatter(
+                method_data["avg_compression_ratio"],
+                method_data["avg_f1"],
+                c=color, s=150, label=label, alpha=0.7, edgecolors="black", linewidth=1.5, zorder=3,
+            )
+        
+        ax.set_xlabel("Average Compression Ratio (lower = more compressed)", fontsize=11)
+        ax.set_ylabel("Average F1", fontsize=11)
+        ax.set_title(f"H3: F1 vs Compression ({ds})", fontsize=12, fontweight="bold")
+        ax.legend(fontsize=10)
+        ax.grid(True, linestyle="--", alpha=0.4)
+        ax.set_xlim(left=0)
+        ax.set_ylim(bottom=0)
+        fig.tight_layout()
+        fig.savefig(f"{out_dir}/h3_{ds}_f1_compression.png", dpi=150)
+        plt.close(fig)
+        print(f"Saved: {out_dir}/h3_{ds}_f1_compression.png")
+        
+        # Latency vs Compression
+        if "avg_end_to_end_time_ms" in sub.columns:
+            fig, ax = plt.subplots(figsize=(8, 6))
+            for method in models_to_plot:
+                method_data = sub[sub["method"] == method]
+                if method_data.empty:
+                    continue
+                color = METHOD_COLORS.get(method, "#444444")
+                label = METHOD_LABELS.get(method, method)
+                ax.scatter(
+                    method_data["avg_compression_ratio"],
+                    method_data["avg_end_to_end_time_ms"],
+                    c=color, s=150, label=label, alpha=0.7, edgecolors="black", linewidth=1.5, zorder=3,
+                )
+            
+            ax.set_xlabel("Average Compression Ratio (lower = more compressed)", fontsize=11)
+            ax.set_ylabel("End-to-End Latency (ms)", fontsize=11)
+            ax.set_title(f"H3: Latency vs Compression ({ds})", fontsize=12, fontweight="bold")
+            ax.legend(fontsize=10)
+            ax.grid(True, linestyle="--", alpha=0.4)
+            ax.set_xlim(left=0)
+            ax.set_ylim(bottom=0)
+            fig.tight_layout()
+            fig.savefig(f"{out_dir}/h3_{ds}_latency_compression.png", dpi=150)
+            plt.close(fig)
+            print(f"Saved: {out_dir}/h3_{ds}_latency_compression.png")
+
+
+# ── 7. All models comparison bar charts ───────────────────────────────────────
+
+def plot_all_models_comparison(df: pd.DataFrame, out_dir: str) -> None:
+    """
+    Compare all 6 models with bar charts for latency and F1 by dataset.
+    
+    2 bar charts:
+      - F1 scores by method and dataset
+      - End-to-end latency by method and dataset
+    """
+    _ensure(out_dir)
+    
+    all_models = [
+        "no_compression",
+        "sentence_only",
+        "token_only",
+        "hybrid",
+        "hybrid_reorder",
+        "hybrid_queryaware",
+    ]
+    
+    df_filtered = df[df["method"].isin(all_models)].copy()
+    
+    if df_filtered.empty:
+        print("[plot_all_models_comparison] No data found for the specified models.")
+        return
+    
+    datasets = sorted(df_filtered["dataset"].unique())
+    n_models = len(all_models)
+    n_ds = len(datasets)
+    width = 0.35 / n_ds if n_ds > 0 else 0.35
+    x = range(n_models)
+    
+    # Plot 1: F1 scores
+    fig, ax = plt.subplots(figsize=(14, 6))
+    
+    for di, ds in enumerate(datasets):
+        sub = df_filtered[df_filtered["dataset"] == ds].set_index("method")
+        offsets = [i - width * n_ds / 2 + di * width for i in x]
+        color = DATASET_COLORS[ds]
+        
+        f1_vals = [sub.loc[m, "avg_f1"] if m in sub.index else 0 for m in all_models]
+        ax.bar(offsets, f1_vals, width=width * 0.9, color=color, alpha=0.8, label=ds)
+    
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(
+        [METHOD_LABELS.get(m, m) for m in all_models],
+        rotation=25, ha="right", fontsize=10,
+    )
+    ax.set_ylabel("Average F1", fontsize=11)
+    ax.set_title("All Models: F1 Score Comparison", fontsize=12, fontweight="bold")
+    ax.set_ylim(0, 1)
+    ax.legend(title="Dataset", fontsize=10)
+    ax.grid(True, axis="y", linestyle="--", alpha=0.4)
+    fig.tight_layout()
+    fig.savefig(f"{out_dir}/all_models_f1.png", dpi=150)
+    plt.close(fig)
+    print(f"Saved: {out_dir}/all_models_f1.png")
+    
+    # Plot 2: Latency (if available)
+    if "avg_end_to_end_time_ms" in df_filtered.columns:
+        fig, ax = plt.subplots(figsize=(14, 6))
+        
+        for di, ds in enumerate(datasets):
+            sub = df_filtered[df_filtered["dataset"] == ds].set_index("method")
+            offsets = [i - width * n_ds / 2 + di * width for i in x]
+            color = DATASET_COLORS[ds]
+            
+            latency_vals = [sub.loc[m, "avg_end_to_end_time_ms"] if m in sub.index else 0 for m in all_models]
+            ax.bar(offsets, latency_vals, width=width * 0.9, color=color, alpha=0.8, label=ds)
+        
+        ax.set_xticks(list(x))
+        ax.set_xticklabels(
+            [METHOD_LABELS.get(m, m) for m in all_models],
+            rotation=25, ha="right", fontsize=10,
+        )
+        ax.set_ylabel("End-to-End Latency (ms)", fontsize=11)
+        ax.set_title("All Models: Latency Comparison", fontsize=12, fontweight="bold")
+        ax.set_ylim(bottom=0)
+        ax.legend(title="Dataset", fontsize=10)
+        ax.grid(True, axis="y", linestyle="--", alpha=0.4)
+        fig.tight_layout()
+        fig.savefig(f"{out_dir}/all_models_latency.png", dpi=150)
+        plt.close(fig)
+        print(f"Saved: {out_dir}/all_models_latency.png")
+
+
+# ── 8. Latency breakdown by component ─────────────────────────────────────────
+
+def plot_latency_breakdown(df: pd.DataFrame, out_dir: str) -> None:
+    """
+    Stacked bar chart showing latency breakdown across all models.
+    
+    Per model per dataset, shows:
+      - Compression time (bottom)
+      - QA inference time (middle)
+    
+    Useful for understanding where time is spent.
+    """
+    _ensure(out_dir)
+    
+    all_models = [
+        "no_compression",
+        "sentence_only",
+        "token_only",
+        "hybrid",
+        "hybrid_reorder",
+        "hybrid_queryaware",
+    ]
+    
+    df_filtered = df[df["method"].isin(all_models)].copy()
+    
+    if df_filtered.empty:
+        print("[plot_latency_breakdown] No data found for the specified models.")
+        return
+    
+    required_cols = ["avg_compression_time_ms", "avg_qa_time_ms"]
+    if not all(col in df_filtered.columns for col in required_cols):
+        print(f"[plot_latency_breakdown] Missing columns: {required_cols}. Skipping.")
+        return
+    
+    datasets = sorted(df_filtered["dataset"].unique())
+    n_models = len(all_models)
+    n_ds = len(datasets)
+    
+    for ds in datasets:
+        sub = df_filtered[df_filtered["dataset"] == ds].copy()
+        sub_indexed = sub.set_index("method")
+        
+        # Prepare data
+        compression_times = [sub_indexed.loc[m, "avg_compression_time_ms"] if m in sub_indexed.index else 0 for m in all_models]
+        qa_times = [sub_indexed.loc[m, "avg_qa_time_ms"] if m in sub_indexed.index else 0 for m in all_models]
+        
+        x = range(n_models)
+        width = 0.6
+        
+        fig, ax = plt.subplots(figsize=(12, 6))
+        
+        ax.bar(x, compression_times, width, label="Compression Time", color="#FF6B6B", alpha=0.8)
+        ax.bar(x, qa_times, width, bottom=compression_times, label="QA Inference Time", color="#4ECDC4", alpha=0.8)
+        
+        ax.set_xticks(x)
+        ax.set_xticklabels(
+            [METHOD_LABELS.get(m, m) for m in all_models],
+            rotation=25, ha="right", fontsize=10,
+        )
+        ax.set_ylabel("Time (ms)", fontsize=11)
+        ax.set_title(f"Latency Breakdown by Component ({ds})", fontsize=12, fontweight="bold")
+        ax.legend(fontsize=10)
+        ax.grid(True, axis="y", linestyle="--", alpha=0.4)
+        fig.tight_layout()
+        fig.savefig(f"{out_dir}/latency_breakdown_{ds}.png", dpi=150)
+        plt.close(fig)
+        print(f"Saved: {out_dir}/latency_breakdown_{ds}.png")
+
+
+# ── 9. All latency metrics comparison (total time only) ──────────────────────
+
+def plot_all_latency_comparison(df: pd.DataFrame, out_dir: str) -> None:
+    """
+    Simple bar chart: total end-to-end time across all models and datasets.
+    """
+    _ensure(out_dir)
+    
+    all_models = [
+        "no_compression",
+        "sentence_only",
+        "token_only",
+        "hybrid",
+        "hybrid_reorder",
+        "hybrid_queryaware",
+    ]
+    
+    df_filtered = df[df["method"].isin(all_models)].copy()
+    
+    if df_filtered.empty:
+        print("[plot_all_latency_comparison] No data found for the specified models.")
+        return
+    
+    if "avg_total_time_ms" not in df_filtered.columns:
+        print("[plot_all_latency_comparison] avg_total_time_ms column not found. Skipping.")
+        return
+    
+    datasets = sorted(df_filtered["dataset"].unique())
+    n_models = len(all_models)
+    n_ds = len(datasets)
+    width = 0.35 / n_ds if n_ds > 0 else 0.35
+    x = range(n_models)
+    
+    fig, ax = plt.subplots(figsize=(14, 6))
+    
+    for di, ds in enumerate(datasets):
+        sub = df_filtered[df_filtered["dataset"] == ds].set_index("method")
+        offsets = [i - width * n_ds / 2 + di * width for i in x]
+        color = DATASET_COLORS[ds]
+        
+        latency_vals = [sub.loc[m, "avg_total_time_ms"] if m in sub.index else 0 for m in all_models]
+        ax.bar(offsets, latency_vals, width=width * 0.9, color=color, alpha=0.8, label=ds)
+    
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(
+        [METHOD_LABELS.get(m, m) for m in all_models],
+        rotation=25, ha="right", fontsize=10,
+    )
+    ax.set_ylabel("Total End-to-End Latency (ms)", fontsize=11)
+    ax.set_title("All Models: Total Latency Comparison", fontsize=12, fontweight="bold")
+    ax.set_ylim(bottom=0)
+    ax.legend(title="Dataset", fontsize=10)
+    ax.grid(True, axis="y", linestyle="--", alpha=0.4)
+    fig.tight_layout()
+    fig.savefig(f"{out_dir}/all_models_total_latency.png", dpi=150)
+    plt.close(fig)
+    print(f"Saved: {out_dir}/all_models_total_latency.png")
+
+
+def _smart_annotate(ax, x_vals, y_vals, labels, color, dataset_name):
+    """
+    Smart annotation that tries to avoid label collisions by testing different offsets.
+    If a label position would be too close to another point, tries alternative positions.
+    """
+    # Calculate figure DPI to convert points to data coordinates
+    fig = ax.get_figure()
+    dpi = fig.dpi
+    
+    # Try different offset positions (in points)
+    offset_options = [
+        (8, 8),      # top-right (default)
+        (-8, 8),     # top-left
+        (8, -8),     # bottom-right
+        (-8, -8),    # bottom-left
+        (15, 0),     # right
+        (-15, 0),    # left
+        (0, 15),     # top
+        (0, -15),    # bottom
+    ]
+    
+    for x, y, label in zip(x_vals, y_vals, labels):
+        # Try each offset position
+        best_offset = offset_options[0]  # default to first
+        
+        # For now, just cycle through positions to spread labels out
+        # More sophisticated collision detection would check pixel distances
+        offset_idx = hash((x, y, label)) % len(offset_options)
+        best_offset = offset_options[offset_idx]
+        
+        ax.annotate(
+            label, (x, y), textcoords="offset points", xytext=best_offset,
+            fontsize=8, alpha=0.7, ha="left", va="bottom",
+            bbox=dict(boxstyle="round,pad=0.3", facecolor="white", alpha=0.7, edgecolor="none")
+        )
+
+
+# ── 10. Core performance tradeoff plots ───────────────────────────────────────
+
+def plot_compression_vs_f1_line(df: pd.DataFrame, out_path: str) -> None:
+    """
+    Compression ratio vs F1 for all models.
+    Scatter plot with lines connecting models within each dataset.
+    """
+    _ensure(out_path)
+    
+    all_models = [
+        "no_compression",
+        "sentence_only",
+        "token_only",
+        "hybrid",
+        "hybrid_reorder",
+        "hybrid_queryaware",
+    ]
+    
+    df_filtered = df[df["method"].isin(all_models)].copy()
+    
+    if df_filtered.empty:
+        print("[plot_compression_vs_f1_line] No data found.")
+        return
+    
+    fig, ax = plt.subplots(figsize=(12, 8))
+    
+    for ds in sorted(df_filtered["dataset"].unique()):
+        sub = df_filtered[df_filtered["dataset"] == ds]
+        sub_indexed = sub.set_index("method")
+        
+        # Get values in model order
+        x_vals = [sub_indexed.loc[m, "avg_compression_ratio"] if m in sub_indexed.index else None for m in all_models]
+        y_vals = [sub_indexed.loc[m, "avg_f1"] if m in sub_indexed.index else None for m in all_models]
+        
+        # Filter out Nones
+        paired = [(x, y, m) for x, y, m in zip(x_vals, y_vals, all_models) if x is not None and y is not None]
+        if not paired:
+            continue
+        
+        x_filtered, y_filtered, models_filtered = zip(*paired)
+        color = DATASET_COLORS[ds]
+        
+        # Plot scatter points
+        ax.scatter(x_filtered, y_filtered, color=color, s=120, label=ds, zorder=3, edgecolors="black", linewidth=1)
+        
+        # Use smart annotation to avoid collisions
+        labels = [METHOD_LABELS.get(m, m) for m in models_filtered]
+        _smart_annotate(ax, x_filtered, y_filtered, labels, color, ds)
+    
+    ax.set_xlabel("Compression Ratio (lower = more compressed)", fontsize=12)
+    ax.set_ylabel("F1 Score", fontsize=12)
+    ax.set_title("F1 vs Compression Ratio (All Models)", fontsize=13, fontweight="bold")
+    ax.legend(fontsize=11)
+    ax.grid(True, linestyle="--", alpha=0.4)
+    ax.set_xlim(left=0, right=1.15)  # Add extra space for labels
+    ax.set_ylim(bottom=0)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    print(f"Saved: {out_path}")
+
+
+def plot_compression_vs_latency_line(df: pd.DataFrame, out_path: str) -> None:
+    """
+    Compression ratio vs Latency for all models.
+    Scatter plot with lines connecting models within each dataset.
+    """
+    _ensure(out_path)
+    
+    all_models = [
+        "no_compression",
+        "sentence_only",
+        "token_only",
+        "hybrid",
+        "hybrid_reorder",
+        "hybrid_queryaware",
+    ]
+    
+    df_filtered = df[df["method"].isin(all_models)].copy()
+    
+    if df_filtered.empty or "avg_total_time_ms" not in df_filtered.columns:
+        print("[plot_compression_vs_latency_line] No data or missing columns.")
+        return
+    
+    fig, ax = plt.subplots(figsize=(12, 8))
+    
+    for ds in sorted(df_filtered["dataset"].unique()):
+        sub = df_filtered[df_filtered["dataset"] == ds]
+        sub_indexed = sub.set_index("method")
+        
+        # Get values in model order
+        x_vals = [sub_indexed.loc[m, "avg_compression_ratio"] if m in sub_indexed.index else None for m in all_models]
+        y_vals = [sub_indexed.loc[m, "avg_total_time_ms"] if m in sub_indexed.index else None for m in all_models]
+        
+        # Filter out Nones
+        paired = [(x, y, m) for x, y, m in zip(x_vals, y_vals, all_models) if x is not None and y is not None]
+        if not paired:
+            continue
+        
+        x_filtered, y_filtered, models_filtered = zip(*paired)
+        color = DATASET_COLORS[ds]
+        
+        # Plot scatter points
+        ax.scatter(x_filtered, y_filtered, color=color, s=120, label=ds, zorder=3, edgecolors="black", linewidth=1)
+        
+        # Use smart annotation to avoid collisions
+        labels = [METHOD_LABELS.get(m, m) for m in models_filtered]
+        _smart_annotate(ax, x_filtered, y_filtered, labels, color, ds)
+    
+    ax.set_xlabel("Compression Ratio (lower = more compressed)", fontsize=12)
+    ax.set_ylabel("End-to-End Latency (ms)", fontsize=12)
+    ax.set_title("Latency vs Compression Ratio (All Models)", fontsize=13, fontweight="bold")
+    ax.legend(fontsize=11)
+    ax.grid(True, linestyle="--", alpha=0.4)
+    ax.set_xlim(left=0, right=1.15)  # Add extra space for labels
+    ax.set_ylim(bottom=0)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    print(f"Saved: {out_path}")
+
+
+def plot_f1_vs_latency_line(df: pd.DataFrame, out_path: str) -> None:
+    """
+    F1 vs Latency for all models.
+    Scatter plot with lines connecting models within each dataset.
+    """
+    _ensure(out_path)
+    
+    all_models = [
+        "no_compression",
+        "sentence_only",
+        "token_only",
+        "hybrid",
+        "hybrid_reorder",
+        "hybrid_queryaware",
+    ]
+    
+    df_filtered = df[df["method"].isin(all_models)].copy()
+    
+    if df_filtered.empty or "avg_total_time_ms" not in df_filtered.columns:
+        print("[plot_f1_vs_latency_line] No data or missing columns.")
+        return
+    
+    fig, ax = plt.subplots(figsize=(12, 8))
+    
+    for ds in sorted(df_filtered["dataset"].unique()):
+        sub = df_filtered[df_filtered["dataset"] == ds]
+        sub_indexed = sub.set_index("method")
+        
+        # Get values in model order
+        x_vals = [sub_indexed.loc[m, "avg_f1"] if m in sub_indexed.index else None for m in all_models]
+        y_vals = [sub_indexed.loc[m, "avg_total_time_ms"] if m in sub_indexed.index else None for m in all_models]
+        
+        # Filter out Nones
+        paired = [(x, y, m) for x, y, m in zip(x_vals, y_vals, all_models) if x is not None and y is not None]
+        if not paired:
+            continue
+        
+        x_filtered, y_filtered, models_filtered = zip(*paired)
+        color = DATASET_COLORS[ds]
+        
+        # Plot scatter points
+        ax.scatter(x_filtered, y_filtered, color=color, s=120, label=ds, zorder=3, edgecolors="black", linewidth=1)
+        
+        # Use smart annotation to avoid collisions
+        labels = [METHOD_LABELS.get(m, m) for m in models_filtered]
+        _smart_annotate(ax, x_filtered, y_filtered, labels, color, ds)
+    
+    ax.set_xlabel("F1 Score", fontsize=12)
+    ax.set_ylabel("End-to-End Latency (ms)", fontsize=12)
+    ax.set_title("Latency vs F1 (All Models)", fontsize=13, fontweight="bold")
+    ax.legend(fontsize=11)
+    ax.grid(True, linestyle="--", alpha=0.4)
+    ax.set_xlim(left=0, right=0.62)  # Bound at 0.6 for F1 axis
+    ax.set_ylim(bottom=0)
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)

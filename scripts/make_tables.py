@@ -24,8 +24,10 @@ from src.analysis.plots import (
     plot_f1_vs_compression,
     plot_ratio_sweep,
     plot_component_ablation,
+    plot_compression_vs_f1_line,
+    plot_compression_vs_latency_line,
+    plot_f1_vs_latency_line,
 )
-
 
 def load_results(source_dir: Path) -> list[dict]:
     rows = []
@@ -44,7 +46,7 @@ def main():
     )
     args = parser.parse_args()
 
-    out_dir = Path("results/tables")
+    out_dir = Path("results/final_tables")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     sources = []
@@ -72,25 +74,10 @@ def main():
         print(f"{'='*60}")
         print(df.to_string(index=False))
 
-        # Main scatter: F1 vs compression ratio, one point per (dataset, method)
-        plot_f1_vs_compression(df, str(out_dir / f"{tag}_f1_vs_compression.png"))
-
-        # Ratio sweep plots (only useful for ablation)
-        if tag == "ablation":
-            plot_ratio_sweep(
-                rows,
-                sweep_key="sentence_keep_ratio",
-                out_path=str(out_dir / "ablation_sentence_ratio_sweep.png"),
-            )
-            plot_ratio_sweep(
-                rows,
-                sweep_key="token_keep_ratio",
-                out_path=str(out_dir / "ablation_token_ratio_sweep.png"),
-            )
-            plot_component_ablation(
-                df,
-                out_path=str(out_dir / "ablation_component_bar.png"),
-            )
+        # Core performance tradeoff plots: compression vs F1, compression vs latency, F1 vs latency
+        plot_compression_vs_f1_line(df, str(out_dir / "compression_vs_f1.png"))
+        plot_compression_vs_latency_line(df, str(out_dir / "compression_vs_latency.png"))
+        plot_f1_vs_latency_line(df, str(out_dir / "f1_vs_latency.png"))
 
     print(f"\nAll outputs saved to {out_dir}/")
 
