@@ -41,7 +41,7 @@ def main():
     parser.add_argument(
         "--source",
         choices=["pilot", "ablation", "both"],
-        default="pilot",
+        default="ablation",
         help="Which result directory to read from.",
     )
     args = parser.parse_args()
