@@ -8,6 +8,7 @@ def aggregate_results(rows: list[dict]) -> pd.DataFrame:
     summary = (
         df.groupby(["dataset", "method"], dropna=False)
         .agg(
+            num_examples=("f1", "size"),
             avg_em=("em", "mean"),
             avg_f1=("f1", "mean"),
             avg_orig_tokens=("original_tokens", "mean"),

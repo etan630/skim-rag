@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from itertools import islice
+
 from datasets import load_dataset
 from src.data.schemas import QAExample
 
@@ -22,9 +24,9 @@ def _join_context_parts(parts) -> str:
 
 def load_triviaqa(split: str = "validation", limit: int | None = None) -> list[QAExample]:
     # streaming=True fetches rows on-the-fly — no full dataset download needed.
-    ds = load_dataset("trivia_qa", "rc", split=split, streaming=True)
+    ds = load_dataset("mandarjoshi/trivia_qa", "rc", split=split, streaming=True)
     examples = []
-    for i, row in enumerate(ds):
+    for i, row in enumerate(islice(ds, limit)):
         context = _join_context_parts(row.get("search_results", {}).get("search_context", []))
         answers = []
         answer_block = row.get("answer", {})
@@ -45,16 +47,14 @@ def load_triviaqa(split: str = "validation", limit: int | None = None) -> list[Q
                 metadata={},
             )
         )
-        if limit is not None and len(examples) >= limit:
-            break
     return examples
 
 
 def load_hotpotqa(split: str = "validation", limit: int | None = None) -> list[QAExample]:
     # streaming=True fetches rows on-the-fly — no full dataset download needed.
-    ds = load_dataset("hotpot_qa", "distractor", split=split, streaming=True)
+    ds = load_dataset("hotpotqa/hotpot_qa", "distractor", split=split, streaming=True)
     examples = []
-    for i, row in enumerate(ds):
+    for i, row in enumerate(islice(ds, limit)):
         context_parts = []
         context = row.get("context", {})
         titles = context.get("title", []) if isinstance(context, dict) else []
@@ -72,6 +72,4 @@ def load_hotpotqa(split: str = "validation", limit: int | None = None) -> list[Q
                 metadata={"level": row.get("level")},
             )
         )
-        if limit is not None and len(examples) >= limit:
-            break
     return examples

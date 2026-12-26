@@ -1,3 +1,8 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from src.data.loaders import load_triviaqa, load_hotpotqa
 from src.data.preprocess import preprocess_examples
 from src.utils.io import write_json

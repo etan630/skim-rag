@@ -15,18 +15,15 @@ Usage:
     python scripts/run_ablation.py
 
     # Quick sanity-check on 20 TriviaQA examples
-    python scripts/run_ablation.py --dataset triviaqa --limit 20 --quick
+    python scripts/run_ablation.py --dataset triviaqa --quick --output-dir runs/ablation
 """
 
 import argparse
-import itertools
 import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-
-import yaml
 
 # Always resolve paths relative to the project root (the parent of scripts/)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -65,41 +62,26 @@ def run_one(method_cfg: dict, dataset: str, limit: int, output_path: Path) -> No
 
     dataset_cfg = {"name": dataset, "split": "validation", "limit": limit}
 
-    with tempfile.NamedTemporaryFile(
-        mode="w", suffix=".yaml", delete=False, prefix="ablation_method_"
-    ) as mf:
-        yaml.dump(method_cfg, mf)
-        method_path = mf.name
+    import yaml
 
-    with tempfile.NamedTemporaryFile(
-        mode="w", suffix=".yaml", delete=False, prefix="ablation_data_"
-    ) as df:
-        yaml.dump(dataset_cfg, df)
-        data_path = df.name
+    with tempfile.TemporaryDirectory(prefix="skim_ablation_") as tmp:
+        method_path = Path(tmp) / "method.yaml"
+        data_path = Path(tmp) / "data.yaml"
+        method_path.write_text(yaml.safe_dump(method_cfg), encoding="utf-8")
+        data_path.write_text(yaml.safe_dump(dataset_cfg), encoding="utf-8")
 
-    cmd = [
-        sys.executable,                          # use the same venv Python
-        "scripts/run_eval.py",
-        "--dataset-config", data_path,
-        "--method-config",  method_path,
-        "--model-config",   MODEL_CONFIG,
-        "--output",         str(output_path),
-    ]
-    # Inject PROJECT_ROOT into PYTHONPATH so `from src.x import y` works.
-    # Also pin HF_HOME inside the project so we never inherit a broken path
-    # (e.g. pointing at a scratch dir that doesn't exist on this node).
-    hf_cache = PROJECT_ROOT / "hf_cache"
-    hf_cache.mkdir(exist_ok=True)
-    env = {
-        **os.environ,
-        "PYTHONPATH": str(PROJECT_ROOT),
-        "HF_HOME": str(hf_cache),
-    }
-    print(f"  running: {output_path.name}")
-    subprocess.run(cmd, check=True, cwd=PROJECT_ROOT, env=env)
-
-    Path(method_path).unlink(missing_ok=True)
-    Path(data_path).unlink(missing_ok=True)
+        cmd = [
+            sys.executable,
+            "scripts/run_eval.py",
+            "--dataset-config", str(data_path),
+            "--method-config", str(method_path),
+            "--model-config", MODEL_CONFIG,
+            "--output", str(output_path),
+        ]
+        env = {**os.environ, "PYTHONPATH": str(PROJECT_ROOT)}
+        env.setdefault("HF_HOME", str(PROJECT_ROOT / "hf_cache"))
+        print(f"  running: {output_path.name}")
+        subprocess.run(cmd, check=True, cwd=PROJECT_ROOT, env=env)
 
 
 def build_hybrid_cfg(
@@ -144,12 +126,15 @@ def main():
         default="all",
         help="Which ablation study to run.",
     )
+    parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "results/ablation")
     args = parser.parse_args()
+    if args.limit < 1:
+        parser.error("Example limit must be positive.")
 
     limit = 20 if args.quick else args.limit
     datasets = ["triviaqa", "hotpotqa"] if args.dataset == "both" else [args.dataset]
 
-    out_root = Path("results/ablation")
+    out_root = args.output_dir.resolve()
     out_root.mkdir(parents=True, exist_ok=True)
 
     for dataset in datasets:
@@ -190,7 +175,7 @@ def main():
 
     print("\nAll ablation runs complete.")
     print(f"Results saved to: {out_root}/")
-    print("Run `python scripts/make_tables.py --source ablation` to aggregate.")
+    print("Run scripts/make_tables.py with the corresponding results directory to aggregate.")
 
 
 if __name__ == "__main__":

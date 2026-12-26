@@ -2,8 +2,8 @@ from datasets import load_dataset
 
 
 def main():
-    load_dataset("trivia_qa", "rc")
-    load_dataset("hotpot_qa", "distractor")
+    load_dataset("mandarjoshi/trivia_qa", "rc")
+    load_dataset("hotpotqa/hotpot_qa", "distractor")
     print("Datasets downloaded.")
 
 

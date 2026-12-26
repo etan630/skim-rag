@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import asdict
-
 from src.evaluation.metrics import exact_match, max_f1_over_gold_answers
 from src.evaluation.timing import now_ms
 

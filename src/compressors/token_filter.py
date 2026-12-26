@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from src.compressors.base import BaseCompressor
 
 
@@ -18,7 +20,7 @@ class LLMLingua2TokenCompressor(BaseCompressor):
     Args:
         model_name: HuggingFace model identifier for the LLMLingua-2 classifier.
         keep_ratio: Fraction of tokens to keep (e.g. 0.5 = 50% compression).
-        query_aware: If True, condition compression on the question string.
+        query_aware: If True, preserve matching question terms in the context.
         force_tokens: Tokens that are always preserved (default: newlines & question marks).
         device: "cpu", "cuda", or "mps". If None, auto-detected.
     """
@@ -31,6 +33,8 @@ class LLMLingua2TokenCompressor(BaseCompressor):
         force_tokens: list[str] | None = None,
         device: str | None = None,
     ):
+        if not 0 < keep_ratio <= 1:
+            raise ValueError("keep_ratio must be in (0, 1]")
         self.keep_ratio = keep_ratio
         self.query_aware = query_aware
         self.force_tokens = force_tokens if force_tokens is not None else ["\n", "?"]
@@ -68,22 +72,29 @@ class LLMLingua2TokenCompressor(BaseCompressor):
         )
 
     def _do_compress(self, context: str, question: str | None) -> str:
+        if not context.strip() or self.keep_ratio == 1:
+            return context
         self._load()
+
+        force_tokens = list(self.force_tokens)
+        if self.query_aware and question:
+            # LLMLingua-2 ignores the question/condition_in_question arguments.
+            # Reserve overlapping question terms as a lightweight query-aware heuristic.
+            question_terms = {word.casefold() for word in re.findall(r"\w+", question) if len(word) > 2}
+            matching = (
+                word for word in re.findall(r"\w+", context)
+                if word.casefold() in question_terms
+            )
+            force_tokens = list(dict.fromkeys([*force_tokens, *matching]))[:100]
 
         compress_kwargs = dict(
             rate=self.keep_ratio,
-            force_tokens=self.force_tokens,
+            force_tokens=force_tokens,
             # Split on sentence-ending tokens so LLMLingua-2 makes local decisions
             chunk_end_tokens=[".", "\n"],
         )
 
-        if self.query_aware and question:
-            compress_kwargs["condition_in_question"] = "after_condition"
-            result = self._compressor.compress_prompt(
-                context, question=question, **compress_kwargs
-            )
-        else:
-            result = self._compressor.compress_prompt(context, **compress_kwargs)
+        result = self._compressor.compress_prompt(context, **compress_kwargs)
 
         return result["compressed_prompt"]
 

@@ -46,6 +46,8 @@ LEGEND_FS = 16   # legend text
 
 # ── Visual encoding ───────────────────────────────────────────────────────────
 
+DATASET_COLORS = {"hotpotqa": "#1A6FD4", "triviaqa": "#F5622D"}
+
 DATASET_MARKERS = {
     "hotpotqa": "o",   # circle (stayed the same)
     "triviaqa":  "x",  # changed from triangle (^) to x
@@ -66,7 +68,7 @@ def _method_color(method: str) -> str:
         return SENTENCE_COLOR
     return NO_COMPRESSION_COLOR
 
-# ── Updated Global Lists (Excluding Query-Aware) ─────────────────────────────
+# ── Method labels ───────────────────────────────────────────────────────────
 
 METHOD_LABELS = {
     "no_compression":    "No compression",
@@ -76,12 +78,8 @@ METHOD_LABELS = {
     "token_only_0.5":    "Token only",
     "hybrid":            "SKIM (hybrid)",
     "hybrid_reorder":    "SKIM + reorder",
+    "hybrid_queryaware": "SKIM + query-aware",
 }
-
-ALL_MODELS = [
-    "no_compression", "sentence_only", "token_only",
-    "hybrid", "hybrid_reorder"
-]
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -107,8 +105,7 @@ def _scatter_points(ax, dff, datasets, methods, x_col, y_col):
         sub = dff[dff["dataset"] == ds].set_index("method")
         marker = DATASET_MARKERS.get(ds, "o")
         for method in methods:
-            # Explicitly skip queryaware or any method not in our list
-            if method not in sub.index or method == "hybrid_queryaware":
+            if method not in sub.index:
                 continue
                 
             x = float(sub.loc[method, x_col])
@@ -250,8 +247,8 @@ def plot_ratio_sweep(rows: list[dict], sweep_key: str, out_path: str) -> None:
 # ── 3. Component ablation bar chart ──────────────────────────────────────────
 
 COMPONENT_ORDER = [
-    "no_compression", "sentence_only_0.3", "token_only_0.5",
-    "hybrid", "hybrid_reorder", "hybrid_queryaware",
+    "no_compression", "sentence_only", "sentence_only_0.3",
+    "token_only", "token_only_0.5", "hybrid", "hybrid_reorder", "hybrid_queryaware",
 ]
 
 
@@ -264,6 +261,8 @@ def plot_component_ablation(df: pd.DataFrame, out_path: str) -> None:
     df_plot = df_plot.sort_values("method")
     datasets = [d for d in DATASET_COLORS if d in df_plot["dataset"].values]
     n_ds  = len(datasets)
+    if not n_ds:
+        return
     width = 0.35 / n_ds
     x     = range(len(present))
 
@@ -313,7 +312,7 @@ def _hypothesis_scatter(dff, models, datasets,
 # ── 4. Hypothesis 1 ───────────────────────────────────────────────────────────
 
 def plot_hypothesis_1_comparison(df: pd.DataFrame, out_dir: str) -> None:
-    _ensure(out_dir)
+    ensure_dir(out_dir)
     models = ["sentence_only", "token_only", "hybrid"]
     dff    = df[df["method"].isin(models)]
     if dff.empty:
@@ -327,10 +326,10 @@ def plot_hypothesis_1_comparison(df: pd.DataFrame, out_dir: str) -> None:
             f"H1: F1 vs Compression ({ds})",
             f"{out_dir}/h1_{ds}_f1_compression.png", x_right=1.3,
         )
-        if "avg_end_to_end_time_ms" in dff.columns:
+        if "avg_total_time_ms" in dff.columns:
             _hypothesis_scatter(
                 dff, models, [ds],
-                "avg_compression_ratio", "avg_end_to_end_time_ms",
+                "avg_compression_ratio", "avg_total_time_ms",
                 "Average Compression Ratio (lower = more compressed)", "End-to-End Latency (ms)",
                 f"H1: Latency vs Compression ({ds})",
                 f"{out_dir}/h1_{ds}_latency_compression.png", x_right=1.3,
@@ -340,7 +339,7 @@ def plot_hypothesis_1_comparison(df: pd.DataFrame, out_dir: str) -> None:
 # ── 5. Hypothesis 2 ───────────────────────────────────────────────────────────
 
 def plot_hypothesis_2_comparison(df: pd.DataFrame, out_dir: str) -> None:
-    _ensure(out_dir)
+    ensure_dir(out_dir)
     models = ["hybrid", "hybrid_reorder"]
     dff    = df[df["method"].isin(models)]
     if dff.empty:
@@ -354,10 +353,10 @@ def plot_hypothesis_2_comparison(df: pd.DataFrame, out_dir: str) -> None:
             f"H2: F1 vs Compression ({ds})",
             f"{out_dir}/h2_{ds}_f1_compression.png", x_right=1.3,
         )
-        if "avg_end_to_end_time_ms" in dff.columns:
+        if "avg_total_time_ms" in dff.columns:
             _hypothesis_scatter(
                 dff, models, [ds],
-                "avg_compression_ratio", "avg_end_to_end_time_ms",
+                "avg_compression_ratio", "avg_total_time_ms",
                 "Average Compression Ratio (lower = more compressed)", "End-to-End Latency (ms)",
                 f"H2: Latency vs Compression ({ds})",
                 f"{out_dir}/h2_{ds}_latency_compression.png", x_right=1.3,
@@ -367,7 +366,7 @@ def plot_hypothesis_2_comparison(df: pd.DataFrame, out_dir: str) -> None:
 # ── 6. Hypothesis 3 ───────────────────────────────────────────────────────────
 
 def plot_hypothesis_3_comparison(df: pd.DataFrame, out_dir: str) -> None:
-    _ensure(out_dir)
+    ensure_dir(out_dir)
     models = ["hybrid_reorder", "hybrid_queryaware"]
     dff    = df[df["method"].isin(models)]
     if dff.empty:
@@ -381,10 +380,10 @@ def plot_hypothesis_3_comparison(df: pd.DataFrame, out_dir: str) -> None:
             f"H3: F1 vs Compression ({ds})",
             f"{out_dir}/h3_{ds}_f1_compression.png", x_right=1.3,
         )
-        if "avg_end_to_end_time_ms" in dff.columns:
+        if "avg_total_time_ms" in dff.columns:
             _hypothesis_scatter(
                 dff, models, [ds],
-                "avg_compression_ratio", "avg_end_to_end_time_ms",
+                "avg_compression_ratio", "avg_total_time_ms",
                 "Average Compression Ratio (lower = more compressed)", "End-to-End Latency (ms)",
                 f"H3: Latency vs Compression ({ds})",
                 f"{out_dir}/h3_{ds}_latency_compression.png", x_right=1.3,
@@ -394,7 +393,7 @@ def plot_hypothesis_3_comparison(df: pd.DataFrame, out_dir: str) -> None:
 # ── 7. All models comparison bar charts ───────────────────────────────────────
 
 def plot_all_models_comparison(df: pd.DataFrame, out_dir: str) -> None:
-    _ensure(out_dir)
+    ensure_dir(out_dir)
     all_models = [
         "no_compression", "sentence_only", "token_only",
         "hybrid", "hybrid_reorder", "hybrid_queryaware",
@@ -411,7 +410,7 @@ def plot_all_models_comparison(df: pd.DataFrame, out_dir: str) -> None:
 
     for metric, ylabel, title, fname in [
         ("avg_f1",                "Average F1",              "All Models: F1 Score Comparison",  "all_models_f1.png"),
-        ("avg_end_to_end_time_ms","End-to-End Latency (ms)", "All Models: Latency Comparison",   "all_models_latency.png"),
+        ("avg_total_time_ms","End-to-End Latency (ms)", "All Models: Latency Comparison",   "all_models_latency.png"),
     ]:
         if metric not in dff.columns:
             continue
@@ -440,7 +439,7 @@ def plot_all_models_comparison(df: pd.DataFrame, out_dir: str) -> None:
 # ── 8. Latency breakdown ──────────────────────────────────────────────────────
 
 def plot_latency_breakdown(df: pd.DataFrame, out_dir: str) -> None:
-    _ensure(out_dir)
+    ensure_dir(out_dir)
     all_models = [
         "no_compression", "sentence_only", "token_only",
         "hybrid", "hybrid_reorder", "hybrid_queryaware",
@@ -477,7 +476,7 @@ def plot_latency_breakdown(df: pd.DataFrame, out_dir: str) -> None:
 # ── 9. Total latency comparison ───────────────────────────────────────────────
 
 def plot_all_latency_comparison(df: pd.DataFrame, out_dir: str) -> None:
-    _ensure(out_dir)
+    ensure_dir(out_dir)
     all_models = [
         "no_compression", "sentence_only", "token_only",
         "hybrid", "hybrid_reorder", "hybrid_queryaware",

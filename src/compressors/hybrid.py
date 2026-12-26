@@ -30,7 +30,7 @@ class HybridCompressor(BaseCompressor):
         sentence_keep_ratio: Fraction of sentences to retain in Pass 1.
         token_keep_ratio: Fraction of tokens to retain in Pass 2.
         reorder_sentences: Whether to sort retained sentences by relevance.
-        query_aware_token_compression: Whether to condition Pass 2 on the question.
+        query_aware_token_compression: Whether to preserve matching question terms in Pass 2.
         device: Device for the LLMLingua-2 model ("cpu"/"cuda"/"mps"/None).
     """
 
@@ -69,6 +69,7 @@ class HybridCompressor(BaseCompressor):
                     "sentence_keep_ratio": self.sentence_keep_ratio,
                     "reorder_sentences": self.reorder_sentences,
                     "query_aware_token_compression": self.query_aware_token_compression,
+                    "token_keep_ratio": self.token_compressor.keep_ratio,
                 },
             }
 

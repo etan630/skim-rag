@@ -1,9 +1,13 @@
-```gitignore
 __pycache__/
 *.pyc
 .venv/
 .env
 .ipynb_checkpoints/
 data/raw/
+data/processed/
 .DS_Store
 hf_cache/
+*.egg-info/
+build/
+dist/
+runs/

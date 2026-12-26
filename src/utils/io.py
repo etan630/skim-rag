@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-import os
+import tempfile
 from pathlib import Path
 from typing import Iterable, Any
 
@@ -22,10 +22,19 @@ def write_json(obj: Any, path: str | Path) -> None:
 
 
 def write_jsonl(rows: Iterable[dict], path: str | Path) -> None:
-    ensure_dir(Path(path).parent)
-    with open(path, "w", encoding="utf-8") as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    path = Path(path)
+    ensure_dir(path.parent)
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, delete=False
+    ) as f:
+        temporary = Path(f.name)
+        try:
+            for row in rows:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def read_jsonl(path: str | Path) -> list[dict]:
